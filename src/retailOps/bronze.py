@@ -27,7 +27,6 @@ def add_ingestion_metadata(df: DataFrame, batch_id: str) -> DataFrame:
 
 
 
-from delta.tables import DeltaTable
 from pyspark.sql import functions as F
 
 
@@ -48,7 +47,7 @@ METADATA_COLUMNS = {
 
 def merge_bronze(spark, incoming, target_table, table_name):
     """Insert new records and update changed existing records."""
-
+    from delta.tables import DeltaTable
     if table_name not in PRIMARY_KEYS:
         raise ValueError(f"Unsupported table: {table_name}")
 
