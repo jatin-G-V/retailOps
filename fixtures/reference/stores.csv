@@ -1,0 +1,13 @@
+store_id,store_name,city,region,opened_date,is_active
+S001,Delhi Plaza,Delhi,North,2022-06-21,true
+S002,Jaipur Plaza,Jaipur,North,2022-02-02,true
+S003,Chandigarh Plaza,Chandigarh,North,2024-05-07,true
+S004,Pune Plaza,Pune,West,2023-01-09,true
+S005,Mumbai Market,Mumbai,West,2022-05-01,true
+S006,Ahmedabad Plaza,Ahmedabad,West,2023-04-04,true
+S007,Bengaluru Central,Bengaluru,South,2023-09-08,true
+S008,Hyderabad Plaza,Hyderabad,South,2023-06-25,true
+S009,Chennai Plaza,Chennai,South,2024-06-01,true
+S010,Kolkata Plaza,Kolkata,East,2023-11-02,true
+S011,Bhubaneswar Plaza,Bhubaneswar,East,2022-09-28,true
+S012,Patna Plaza,Patna,East,2023-03-25,true

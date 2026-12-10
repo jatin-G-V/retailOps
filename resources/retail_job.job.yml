@@ -1,0 +1,82 @@
+
+resources:
+  jobs:
+    sample_job:
+      name: retailops_medallion_job
+
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+
+      tasks:
+        # 1. Ingest all five source tables
+        - task_key: ingest_all_bronze
+          for_each_task:
+            concurrency: 2
+            inputs: '[{"table_name":"bronze_orders","source_path":"/Volumes/${var.catalog}/${var.schema}/raw_files/incoming/batch_02_incremental/orders.csv","batch_id":"batch_02_incremental"},{"table_name":"bronze_order_items","source_path":"/Volumes/${var.catalog}/${var.schema}/raw_files/incoming/batch_02_incremental/order_items.csv","batch_id":"batch_02_incremental"}]'
+
+            task:
+              task_key: ingest_one_table
+              notebook_task:
+                notebook_path: ../src/01_ingest_bronze.py
+                base_parameters:
+                  catalog: ${var.catalog}
+                  schema: ${var.schema}
+                  table_name: '{{input.table_name}}'
+                  source_path: '{{input.source_path}}'
+                  batch_id: '{{input.batch_id}}'
+              environment_key: default
+
+        # 2. Build Silver
+        - task_key: build_silver
+          depends_on:
+            - task_key: ingest_all_bronze
+          notebook_task:
+            notebook_path: ../src/02_build_silver.py
+          environment_key: default
+
+        # 3. Check rejected records
+        - task_key: check_quality
+          depends_on:
+            - task_key: build_silver
+          notebook_task:
+            notebook_path: ../src/04_check_quality.py
+          environment_key: default
+
+        # 4. If/Else condition
+        - task_key: quality_gate
+          depends_on:
+            - task_key: check_quality
+          condition_task:
+            op: EQUAL_TO
+            left: '{{tasks.check_quality.values.rejected_count}}'
+            right: '0'
+
+        # 5. True branch
+        - task_key: build_gold
+          depends_on:
+            - task_key: quality_gate
+              outcome: 'true'
+          notebook_task:
+            notebook_path: ../src/03_build_gold.py
+          environment_key: default
+
+        # 6. False branch
+        - task_key: reject_pipeline
+          depends_on:
+            - task_key: quality_gate
+              outcome: 'false'
+          notebook_task:
+            notebook_path: ../src/05_reject_pipeline.py
+            base_parameters:
+              rejected_count: '{{tasks.check_quality.values.rejected_count}}'
+          environment_key: default
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"
+            dependencies:
+              - ../dist/*.whl

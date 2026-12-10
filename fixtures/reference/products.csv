@@ -1,0 +1,49 @@
+product_id,product_name,category,list_price,is_active
+P001,Wireless Mouse,Electronics,699.00,true
+P002,USB-C Charger,Electronics,999.00,true
+P003,Bluetooth Speaker,Electronics,2499.00,true
+P004,Power Bank,Electronics,1699.00,true
+P005,Headphones,Electronics,1999.00,true
+P006,Phone Stand,Electronics,399.00,true
+P007,Keyboard,Electronics,1499.00,true
+P008,Smart Plug,Electronics,1299.00,true
+P009,Water Bottle,Home,449.00,true
+P010,Table Lamp,Home,1199.00,true
+P011,Bedsheet,Home,1599.00,true
+P012,Storage Box,Home,649.00,true
+P013,Cushion,Home,799.00,true
+P014,Coffee Mug,Home,299.00,true
+P015,Lunch Box,Home,549.00,true
+P016,Desk Organizer,Home,399.00,true
+P017,Rice 5kg,Grocery,499.00,true
+P018,Cooking Oil 1L,Grocery,189.00,true
+P019,Tea 500g,Grocery,279.00,true
+P020,Coffee 200g,Grocery,349.00,true
+P021,Pasta 500g,Grocery,129.00,true
+P022,Almonds 250g,Grocery,289.00,true
+P023,Cereal 500g,Grocery,249.00,true
+P024,Honey 500g,Grocery,259.00,true
+P025,T-Shirt,Fashion,699.00,true
+P026,Jeans,Fashion,1799.00,true
+P027,Hoodie,Fashion,1999.00,true
+P028,Sneakers,Fashion,2499.00,true
+P029,Backpack,Fashion,1699.00,true
+P030,Cap,Fashion,399.00,true
+P031,Socks Set,Fashion,299.00,true
+P032,Jacket,Fashion,2999.00,true
+P033,Face Wash,Beauty,349.00,true
+P034,Shampoo,Beauty,449.00,true
+P035,Conditioner,Beauty,399.00,true
+P036,Moisturizer,Beauty,599.00,true
+P037,Sunscreen,Beauty,699.00,true
+P038,Body Lotion,Beauty,499.00,true
+P039,Hand Cream,Beauty,299.00,true
+P040,Lip Balm,Beauty,199.00,true
+P041,Yoga Mat,Sports,899.00,true
+P042,Skipping Rope,Sports,249.00,true
+P043,Dumbbell Set,Sports,1899.00,true
+P044,Resistance Band,Sports,499.00,true
+P045,Football,Sports,749.00,true
+P046,Cricket Ball,Sports,349.00,true
+P047,Gym Bottle,Sports,549.00,true
+P048,Sports Towel,Sports,299.00,true
