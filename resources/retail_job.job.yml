@@ -4,79 +4,145 @@ resources:
     sample_job:
       name: retailops_medallion_job
 
+      # Avoid overlapping runs and excessive usage.
+      max_concurrent_runs: 1
+
       parameters:
         - name: catalog
           default: ${var.catalog}
         - name: schema
           default: ${var.schema}
 
+      # One classic compute cluster shared by notebook tasks.
+      job_clusters:
+        - job_cluster_key: retailops_cluster
+          new_cluster:
+            spark_version: 16.4.x-scala2.12
+            node_type_id: Standard_D4s_v5
+            num_workers: 1
+            data_security_mode: USER_ISOLATION
+
       tasks:
-        # 1. Ingest all five source tables
+        # 1. Initial Bronze load
         - task_key: ingest_all_bronze
           for_each_task:
-            concurrency: 2
-            inputs: '[{"table_name":"bronze_orders","source_path":"/Volumes/${var.catalog}/${var.schema}/raw_files/incoming/batch_02_incremental/orders.csv","batch_id":"batch_02_incremental"},{"table_name":"bronze_order_items","source_path":"/Volumes/${var.catalog}/${var.schema}/raw_files/incoming/batch_02_incremental/order_items.csv","batch_id":"batch_02_incremental"}]'
+            concurrency: 1
+            inputs: >-
+              [
+                {
+                  "table_name": "bronze_customers",
+                  "source_path": "/Volumes/${var.catalog}/${var.schema}/raw_files/reference/customers.csv",
+                  "batch_id": "initial"
+                },
+                {
+                  "table_name": "bronze_products",
+                  "source_path": "/Volumes/${var.catalog}/${var.schema}/raw_files/reference/products.csv",
+                  "batch_id": "initial"
+                },
+                {
+                  "table_name": "bronze_stores",
+                  "source_path": "/Volumes/${var.catalog}/${var.schema}/raw_files/reference/stores.csv",
+                  "batch_id": "initial"
+                },
+                {
+                  "table_name": "bronze_orders",
+                  "source_path": "/Volumes/${var.catalog}/${var.schema}/raw_files/incoming/batch_01_initial/orders.csv",
+                  "batch_id": "batch_01_initial"
+                },
+                {
+                  "table_name": "bronze_order_items",
+                  "source_path": "/Volumes/${var.catalog}/${var.schema}/raw_files/incoming/batch_01_initial/order_items.csv",
+                  "batch_id": "batch_01_initial"
+                }
+              ]
 
             task:
               task_key: ingest_one_table
+              job_cluster_key: retailops_cluster
+
               notebook_task:
                 notebook_path: ../src/01_ingest_bronze.py
                 base_parameters:
                   catalog: ${var.catalog}
                   schema: ${var.schema}
-                  table_name: '{{input.table_name}}'
-                  source_path: '{{input.source_path}}'
-                  batch_id: '{{input.batch_id}}'
-              environment_key: default
+                  table_name: "{{input.table_name}}"
+                  source_path: "{{input.source_path}}"
+                  batch_id: "{{input.batch_id}}"
 
-        # 2. Build Silver
+              libraries:
+                - whl: ../dist/*.whl
+
+        # 2. Clean data and create Silver tables
         - task_key: build_silver
           depends_on:
             - task_key: ingest_all_bronze
+
+          job_cluster_key: retailops_cluster
+
           notebook_task:
             notebook_path: ../src/02_build_silver.py
-          environment_key: default
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
 
-        # 3. Check rejected records
+          libraries:
+            - whl: ../dist/*.whl
+
+        # 3. Check data quality
         - task_key: check_quality
           depends_on:
             - task_key: build_silver
+
+          job_cluster_key: retailops_cluster
+
           notebook_task:
             notebook_path: ../src/04_check_quality.py
-          environment_key: default
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
 
-        # 4. If/Else condition
+          libraries:
+            - whl: ../dist/*.whl
+
+        # 4. Quality gate - no cluster needed for condition
         - task_key: quality_gate
           depends_on:
             - task_key: check_quality
+
           condition_task:
             op: EQUAL_TO
-            left: '{{tasks.check_quality.values.rejected_count}}'
-            right: '0'
+            left: "{{tasks.check_quality.values.rejected_count}}"
+            right: "0"
 
-        # 5. True branch
+        # 5. Success path
         - task_key: build_gold
           depends_on:
             - task_key: quality_gate
-              outcome: 'true'
+              outcome: "true"
+
+          job_cluster_key: retailops_cluster
+
           notebook_task:
             notebook_path: ../src/03_build_gold.py
-          environment_key: default
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
 
-        # 6. False branch
+          libraries:
+            - whl: ../dist/*.whl
+
+        # 6. Failure path
         - task_key: reject_pipeline
           depends_on:
             - task_key: quality_gate
-              outcome: 'false'
+              outcome: "false"
+
+          job_cluster_key: retailops_cluster
+
           notebook_task:
             notebook_path: ../src/05_reject_pipeline.py
             base_parameters:
-              rejected_count: '{{tasks.check_quality.values.rejected_count}}'
-          environment_key: default
+              rejected_count: "{{tasks.check_quality.values.rejected_count}}"
 
-      environments:
-        - environment_key: default
-          spec:
-            environment_version: "5"
-            dependencies:
-              - ../dist/*.whl
+          libraries:
+            - whl: ../dist/*.whl
