@@ -1,3 +1,4 @@
+
 name: RetailOps CI
 
 on:
@@ -27,21 +28,9 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked --dev
-      
-      - name: Debug Spark dependencies
-        run: |
-          uv run --locked python -c "
-          import pyspark
-          import importlib.metadata as m
-          print('PySpark path:', pyspark.__file__)
-          for pkg in ['pyspark', 'databricks-connect', 'pyspark-client']:
-              try:
-                  print(pkg, m.version(pkg))
-              except m.PackageNotFoundError:
-                  print(pkg, 'NOT INSTALLED')
-          "
-            - name: Run unit tests
-              run: uv run --locked pytest -v tests/unit/
+
+      - name: Run unit tests
+        run: uv run --locked pytest -v tests/unit/
 
   integration-tests:
     name: Integration Tests
@@ -79,5 +68,5 @@ jobs:
           python-version: "3.12"
           enable-cache: true
 
-      - name: Build package
+      - name: Build wheel
         run: uv build --wheel
