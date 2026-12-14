@@ -39,6 +39,11 @@ targets:
       - user_name: gargjatin531@gmail.com
         level: CAN_MANAGE
 
+      - service_principal_name: dbbceef3-ddae-4cd2-8ca2-54a9ea3e5993
+        level: CAN_MANAGE
+
+        
+
   prod:
     mode: production
     workspace:
@@ -49,4 +54,7 @@ targets:
       schema: prod
     permissions:
       - user_name: gargjatin531@gmail.com
+        level: CAN_MANAGE
+
+      - service_principal_name: dbbceef3-ddae-4cd2-8ca2-54a9ea3e5993
         level: CAN_MANAGE
