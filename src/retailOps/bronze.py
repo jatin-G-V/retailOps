@@ -79,10 +79,7 @@ def merge_bronze(spark, incoming, target_table, table_name):
     # First-time initialization, if the table doesn't exist.
     if not spark.catalog.tableExists(target_table):
         (
-            incoming.write
-            .format("delta")
-            .mode("errorifexists")
-            .saveAsTable(target_table)
+            incoming.write.format("delta").mode("error").saveAsTable(target_table)
         )
         return
 
