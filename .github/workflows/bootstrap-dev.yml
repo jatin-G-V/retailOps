@@ -1,0 +1,48 @@
+
+name: Bootstrap Dev Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+
+    env:
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python and UV
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Verify authentication
+        run: databricks current-user me
+
+      - name: Validate Dev bundle
+        run: databricks bundle validate -t dev
+
+      - name: Bind existing Dev Job
+        run: |
+          databricks bundle deployment bind \
+            sample_job 238444974839263 \
+            -t dev --auto-approve
+
+      - name: Deploy Dev bundle
+        run: databricks bundle deploy -t dev --auto-approve
+
+      - name: Show deployment summary
+        run: databricks bundle summary -t dev
