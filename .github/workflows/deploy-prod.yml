@@ -1,0 +1,79 @@
+
+name: RetailOps Production Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prod-deploy:
+    name: Test and Deploy to Production
+    runs-on: ubuntu-latest
+    environment: production
+
+    concurrency:
+      group: retailops-production-deployment
+      cancel-in-progress: false
+
+    env:
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+
+    steps:
+      # 1. Checkout repository
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Setup Java
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # 3. Setup Python and UV
+      - name: Setup Python and UV
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      # 4. Install dependencies
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      # 5. Run unit tests
+      - name: Run unit tests
+        run: uv run --locked pytest -v tests/unit/
+
+      # 6. Run integration tests
+      - name: Run integration tests
+        run: uv run --locked pytest -v tests/integration/
+
+      # 7. Build Python wheel
+      - name: Build wheel
+        run: uv build --wheel
+
+      # 8. Install Databricks CLI
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      # 9. Verify authentication
+      - name: Verify authentication
+        run: databricks current-user me
+
+      # 10. Validate Production configuration
+      - name: Validate Production bundle
+        run: databricks bundle validate -t prod
+
+      # 11. Deploy Production bundle
+      - name: Deploy Production bundle
+        run: databricks bundle deploy -t prod --auto-approve
+
+      # 12. Show deployment summary
+      - name: Production deployment summary
+        run: databricks bundle summary -t prod

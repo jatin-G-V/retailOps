@@ -48,7 +48,7 @@ targets:
     mode: production
     workspace:
       host: https://adb-7405609794762537.17.azuredatabricks.net
-      root_path: /Workspace/Users/gargjatin531@gmail.com/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: retailops_devops
       schema: prod
