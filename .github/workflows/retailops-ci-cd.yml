@@ -1,5 +1,4 @@
-
-name: RetailOps CI
+name: RetailOps CI/CD
 
 on:
   push:
@@ -7,6 +6,9 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   unit-tests:
@@ -70,3 +72,42 @@ jobs:
 
       - name: Build wheel
         run: uv build --wheel
+
+  deploy-dev:
+    name: Deploy to Dev
+    runs-on: ubuntu-latest
+    needs: [unit-tests, integration-tests, build]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: retailops-dev-deployment
+      cancel-in-progress: false
+
+    env:
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python and UV
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Verify Databricks authentication
+        run: databricks current-user me
+
+      - name: Validate Dev bundle
+        run: databricks bundle validate -t dev
+
+      - name: Deploy Dev bundle
+        run: databricks bundle deploy -t dev --auto-approve
+
+      - name: Show deployment summary
+        run: databricks bundle summary -t dev
