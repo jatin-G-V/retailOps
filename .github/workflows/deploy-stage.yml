@@ -1,0 +1,76 @@
+
+name: RetailOps Stage Deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stage-deploy:
+    name: Test and Deploy to Stage
+    runs-on: ubuntu-latest
+    environment: stage
+
+    concurrency:
+      group: retailops-stage-deployment
+      cancel-in-progress: false
+
+    env:
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Python and UV
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      - name: Run unit tests
+        run: uv run --locked pytest -v tests/unit/
+
+      - name: Run integration tests
+        run: uv run --locked pytest -v tests/integration/
+
+      - name: Build wheel
+        run: uv build --wheel
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Verify authentication
+        run: databricks current-user me
+
+      - name: Validate Stage bundle
+        run: databricks bundle validate -t stage
+
+      - name: Verify existing Stage Job binding
+        run: |
+          summary="$(databricks bundle summary -t stage)"
+          echo "$summary"
+
+          if ! grep -q '/jobs/349221454614793' <<< "$summary"; then
+            echo "Expected existing Stage Job was not found."
+            exit 1
+          fi
+
+      - name: Deploy Stage bundle
+        run: databricks bundle deploy -t stage --auto-approve
+
+      - name: Deployment summary
+        run: databricks bundle summary -t stage
