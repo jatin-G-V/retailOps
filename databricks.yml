@@ -24,7 +24,7 @@ targets:
     workspace:
       host: https://adb-7405609794762537.17.azuredatabricks.net
     variables:
-      catalog: retailops
+      catalog: retailops_devops
       schema: dev
 
   stage:
@@ -33,7 +33,7 @@ targets:
       host: https://adb-7405609794762537.17.azuredatabricks.net
       root_path: /Workspace/Users/gargjatin531@gmail.com/.bundle/${bundle.name}/${bundle.target}
     variables:
-      catalog: retailops
+      catalog: retailops_devops
       schema: stage
     permissions:
       - user_name: gargjatin531@gmail.com
@@ -45,7 +45,7 @@ targets:
       host: https://adb-7405609794762537.17.azuredatabricks.net
       root_path: /Workspace/Users/gargjatin531@gmail.com/.bundle/${bundle.name}/${bundle.target}
     variables:
-      catalog: retailops
+      catalog: retailops_devops
       schema: prod
     permissions:
       - user_name: gargjatin531@gmail.com

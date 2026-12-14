@@ -4,7 +4,6 @@ resources:
     sample_job:
       name: retailops_medallion_job
 
-      # Avoid overlapping runs and excessive usage.
       max_concurrent_runs: 1
 
       parameters:
@@ -13,14 +12,13 @@ resources:
         - name: schema
           default: ${var.schema}
 
-      # One classic compute cluster shared by notebook tasks.
-      job_clusters:
-        - job_cluster_key: retailops_cluster
-          new_cluster:
-            spark_version: 16.4.x-scala2.12
-            node_type_id: Standard_D4s_v5
-            num_workers: 1
-            data_security_mode: USER_ISOLATION
+      # Serverless environment for notebook tasks
+      environments:
+        - environment_key: retailops_env
+          spec:
+            environment_version: "5"
+            dependencies:
+              - ../dist/*.whl
 
       tasks:
         # 1. Initial Bronze load
@@ -58,7 +56,7 @@ resources:
 
             task:
               task_key: ingest_one_table
-              job_cluster_key: retailops_cluster
+              environment_key: retailops_env
 
               notebook_task:
                 notebook_path: ../src/01_ingest_bronze.py
@@ -69,15 +67,12 @@ resources:
                   source_path: "{{input.source_path}}"
                   batch_id: "{{input.batch_id}}"
 
-              libraries:
-                - whl: ../dist/*.whl
-
-        # 2. Clean data and create Silver tables
+        # 2. Silver
         - task_key: build_silver
           depends_on:
             - task_key: ingest_all_bronze
 
-          job_cluster_key: retailops_cluster
+          environment_key: retailops_env
 
           notebook_task:
             notebook_path: ../src/02_build_silver.py
@@ -85,15 +80,12 @@ resources:
               catalog: ${var.catalog}
               schema: ${var.schema}
 
-          libraries:
-            - whl: ../dist/*.whl
-
-        # 3. Check data quality
+        # 3. Quality checks
         - task_key: check_quality
           depends_on:
             - task_key: build_silver
 
-          job_cluster_key: retailops_cluster
+          environment_key: retailops_env
 
           notebook_task:
             notebook_path: ../src/04_check_quality.py
@@ -101,10 +93,7 @@ resources:
               catalog: ${var.catalog}
               schema: ${var.schema}
 
-          libraries:
-            - whl: ../dist/*.whl
-
-        # 4. Quality gate - no cluster needed for condition
+        # 4. Quality gate
         - task_key: quality_gate
           depends_on:
             - task_key: check_quality
@@ -120,7 +109,7 @@ resources:
             - task_key: quality_gate
               outcome: "true"
 
-          job_cluster_key: retailops_cluster
+          environment_key: retailops_env
 
           notebook_task:
             notebook_path: ../src/03_build_gold.py
@@ -128,21 +117,15 @@ resources:
               catalog: ${var.catalog}
               schema: ${var.schema}
 
-          libraries:
-            - whl: ../dist/*.whl
-
         # 6. Failure path
         - task_key: reject_pipeline
           depends_on:
             - task_key: quality_gate
               outcome: "false"
 
-          job_cluster_key: retailops_cluster
+          environment_key: retailops_env
 
           notebook_task:
             notebook_path: ../src/05_reject_pipeline.py
             base_parameters:
               rejected_count: "{{tasks.check_quality.values.rejected_count}}"
-
-          libraries:
-            - whl: ../dist/*.whl
