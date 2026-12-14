@@ -1,16 +1,27 @@
+
 name: RetailOps CI/CD
 
 on:
+  # Run CI whenever code is pushed to any branch.
   push:
-    branches: [main]
+    branches:
+      - '**'
+
+  # Run CI whenever a PR targets an environment branch.
   pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches:
+      - develop
+      - stage
+      - main
 
 permissions:
   contents: read
 
 jobs:
+
+  # ==========================================
+  # 1. UNIT TESTS
+  # ==========================================
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
@@ -34,6 +45,10 @@ jobs:
       - name: Run unit tests
         run: uv run --locked pytest -v tests/unit/
 
+
+  # ==========================================
+  # 2. INTEGRATION TESTS
+  # ==========================================
   integration-tests:
     name: Integration Tests
     runs-on: ubuntu-latest
@@ -57,10 +72,17 @@ jobs:
       - name: Run integration tests
         run: uv run --locked pytest -v tests/integration/
 
+
+  # ==========================================
+  # 3. BUILD PYTHON WHEEL
+  # ==========================================
   build:
     name: Build Wheel
     runs-on: ubuntu-latest
-    needs: [unit-tests, integration-tests]
+
+    needs:
+      - unit-tests
+      - integration-tests
 
     steps:
       - uses: actions/checkout@v4
@@ -68,16 +90,25 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-          enable-cache: true
 
       - name: Build wheel
         run: uv build --wheel
 
+
+  # ==========================================
+  # 4. DEPLOY TO DEV
+  # ==========================================
   deploy-dev:
     name: Deploy to Dev
     runs-on: ubuntu-latest
-    needs: [unit-tests, integration-tests, build]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+
+    needs:
+      - unit-tests
+      - integration-tests
+      - build
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+
     concurrency:
       group: retailops-dev-deployment
       cancel-in-progress: false
@@ -89,25 +120,160 @@ jobs:
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Python and UV
-        uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
 
-      - name: Install Databricks CLI
-        uses: databricks/setup-cli@main
+      - uses: databricks/setup-cli@main
 
-      - name: Verify Databricks authentication
+      - name: Verify authentication
         run: databricks current-user me
 
       - name: Validate Dev bundle
         run: databricks bundle validate -t dev
 
-      - name: Deploy Dev bundle
+      - name: Bind existing Dev Job if needed
+        run: |
+          summary="$(databricks bundle summary -t dev)"
+          echo "$summary"
+
+          if grep -qF '(not deployed)' <<< "$summary"; then
+            databricks bundle deployment bind \
+              sample_job 238444974839263 \
+              -t dev --auto-approve
+          fi
+
+      - name: Verify Dev Job binding
+        run: |
+          summary="$(databricks bundle summary -t dev)"
+          echo "$summary"
+
+          if ! grep -qF '/jobs/238444974839263' <<< "$summary"; then
+            echo "Expected Dev Job was not found."
+            exit 1
+          fi
+
+      - name: Deploy Dev
         run: databricks bundle deploy -t dev --auto-approve
 
-      - name: Show deployment summary
+      - name: Deployment summary
         run: databricks bundle summary -t dev
+
+
+  # ==========================================
+  # 5. DEPLOY TO STAGE
+  # ==========================================
+  deploy-stage:
+    name: Deploy to Stage
+    runs-on: ubuntu-latest
+
+    needs:
+      - unit-tests
+      - integration-tests
+      - build
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage'
+
+    environment: stage
+
+    concurrency:
+      group: retailops-stage-deployment
+      cancel-in-progress: false
+
+    env:
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - uses: databricks/setup-cli@main
+
+      - name: Verify authentication
+        run: databricks current-user me
+
+      - name: Validate Stage bundle
+        run: databricks bundle validate -t stage
+
+      - name: Bind existing Stage Job if needed
+        run: |
+          summary="$(databricks bundle summary -t stage)"
+          echo "$summary"
+
+          if grep -qF '(not deployed)' <<< "$summary"; then
+            databricks bundle deployment bind \
+              sample_job 349221454614793 \
+              -t stage --auto-approve
+          fi
+
+      - name: Verify Stage Job binding
+        run: |
+          summary="$(databricks bundle summary -t stage)"
+          echo "$summary"
+
+          if ! grep -qF '/jobs/349221454614793' <<< "$summary"; then
+            echo "Expected Stage Job was not found."
+            exit 1
+          fi
+
+      - name: Deploy Stage
+        run: databricks bundle deploy -t stage --auto-approve
+
+      - name: Deployment summary
+        run: databricks bundle summary -t stage
+
+
+  # ==========================================
+  # 6. DEPLOY TO PRODUCTION
+  # ==========================================
+  deploy-prod:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+
+    needs:
+      - unit-tests
+      - integration-tests
+      - build
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    environment: production
+
+    concurrency:
+      group: retailops-production-deployment
+      cancel-in-progress: false
+
+    env:
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - uses: databricks/setup-cli@main
+
+      - name: Verify authentication
+        run: databricks current-user me
+
+      - name: Validate Production bundle
+        run: databricks bundle validate -t prod
+
+      - name: Deploy Production
+        run: databricks bundle deploy -t prod --auto-approve
+
+      - name: Deployment summary
+        run: databricks bundle summary -t prod
