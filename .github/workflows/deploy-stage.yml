@@ -24,53 +24,86 @@ jobs:
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
 
     steps:
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
+      # 3. Setup Python and UV
       - name: Setup Python and UV
         uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+          enable-cache: true
 
+      # 4. Install dependencies
       - name: Install dependencies
         run: uv sync --locked --dev
 
+      # 5. Run unit tests
       - name: Run unit tests
         run: uv run --locked pytest -v tests/unit/
 
+      # 6. Run integration tests
       - name: Run integration tests
         run: uv run --locked pytest -v tests/integration/
 
+      # 7. Build Python wheel
       - name: Build wheel
         run: uv build --wheel
 
+      # 8. Install Databricks CLI
       - name: Install Databricks CLI
         uses: databricks/setup-cli@main
 
+      # 9. Verify authentication
       - name: Verify authentication
         run: databricks current-user me
 
+      # 10. Validate Stage configuration
       - name: Validate Stage bundle
         run: databricks bundle validate -t stage
 
-      - name: Verify existing Stage Job binding
+      # 11. Check and bind existing Stage Job
+      - name: Bind existing Stage Job if needed
         run: |
           summary="$(databricks bundle summary -t stage)"
           echo "$summary"
 
-          if ! grep -q '/jobs/349221454614793' <<< "$summary"; then
-            echo "Expected existing Stage Job was not found."
+          if grep -qF '(not deployed)' <<< "$summary"; then
+            echo "Stage Job is not tracked in this deployment state."
+            echo "Binding existing Job 349221454614793..."
+
+            databricks bundle deployment bind \
+              sample_job 349221454614793 \
+              -t stage --auto-approve
+          else
+            echo "Stage Job is already bound. Skipping binding."
+          fi
+
+      # 12. Verify Job binding
+      - name: Verify Stage Job binding
+        run: |
+          summary="$(databricks bundle summary -t stage)"
+          echo "$summary"
+
+          if ! grep -qF '/jobs/349221454614793' <<< "$summary"; then
+            echo "ERROR: Expected Stage Job ID not found."
             exit 1
           fi
 
+          echo "Existing Stage Job binding verified."
+
+      # 13. Deploy Stage
       - name: Deploy Stage bundle
         run: databricks bundle deploy -t stage --auto-approve
 
+      # 14. Final deployment summary
       - name: Deployment summary
         run: databricks bundle summary -t stage
